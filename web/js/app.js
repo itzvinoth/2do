@@ -69,11 +69,11 @@ const dueState = due => !due ? '' : due < ymd(new Date()) ? 'overdue' : due === 
 
 const fmtTime = d => d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
-// Routing: #/all, #/archive, #/routines, #/c/<category id>, and #/t/<task id>
-// for a task's full-screen view.
+// Routing: #/all, #/due, #/archive, #/routines, #/c/<category id>, and
+// #/t/<task id> for a task's full-screen view.
 function route() {
   const [, view, id] = location.hash.split('/');
-  if (view === 'archive' || view === 'routines') return { view };
+  if (view === 'due' || view === 'archive' || view === 'routines') return { view };
   if (view === 'c' && store.get().categories.some(c => c.id === id)) return { view: 'category', id };
   if (view === 't' && store.find(id)) return { view: 'task', id };
   return { view: 'all' };
@@ -114,7 +114,8 @@ function render() {
 
   const r = route();
   const main = $('#view');
-  if (r.view === 'archive') renderArchive(main);
+  if (r.view === 'due') renderDue(main);
+  else if (r.view === 'archive') renderArchive(main);
   else if (r.view === 'routines') renderHabits(main);
   else if (r.view === 'task') renderFocus(main, store.find(r.id));
   else renderTasks(main, r.view === 'category' ? r.id : null);
@@ -145,6 +146,7 @@ function renderSidebar() {
   const catId = r.view === 'task' ? store.find(r.id).categoryId : r.id;
 
   $('#count-all').textContent = open.length || '';
+  $('#count-due').textContent = dueTasks().filter(t => t.due <= ymd(new Date())).length || '';
   $('#count-archive').textContent = (roots.length - open.length) || '';
   $('#count-habits').textContent = store.get().habits.filter(h => !habitDone(h, currentPeriod(h.every))).length || '';
 
@@ -341,26 +343,33 @@ function subsDoneStack(id, done, depth) {
 }
 
 // Open tasks have a drag handle and a data-parent, which marks the rows they
-// can be moved among.
-function taskRow(t, depth, showCat) {
+// can be moved among. Flat rows (in the Due view) can't be moved, show the
+// parent of a subtask, and their progress chip opens the task full screen,
+// since their subtasks aren't listed under them.
+function taskRow(t, depth, showCat, flat = false) {
   const subs = store.descendants(t.id);
   const nDone = subs.filter(s => s.completedAt).length;
 
   return `
     <li class="task ${depth ? 'sub' : ''} ${t.completedAt ? 'checked' : ''} ${inProgress(t) ? 'active' : ''}" data-id="${t.id}"
-      ${t.completedAt ? '' : `data-parent="${t.parentId || ''}"`} style="--depth: ${depth}">
-      ${t.completedAt ? '' : `
+      ${t.completedAt || flat ? '' : `data-parent="${t.parentId || ''}"`} style="--depth: ${depth}">
+      ${t.completedAt || flat ? '' : `
       <button class="ghost icon small reveal drag" title="Drag to reorder, or press ↑ ↓" aria-label="Reorder">${icon('grip')}</button>`}
       <input type="checkbox" data-act="complete" ${t.completedAt ? 'checked' : ''} aria-label="Mark as done">
       <span class="title" data-act="rename" title="Click to edit">${fmtTitle(t.title)}</span>
       ${inProgress(t) ? `<span class="status" title="Started ${new Date(t.startedAt).toLocaleString()}"><span class="dot"></span>In progress</span>` : ''}
       ${subs.length ? `
+      ${flat ? `
+      <button class="chip progress ${nDone === subs.length ? 'all-done' : ''}" data-act="focus" title="Open full screen">
+        ${icon('maximize')}<span>${nDone}/${subs.length}</span>
+      </button>` : `
       <button class="chip progress ${nDone === subs.length ? 'all-done' : ''}" data-act="toggle"
         title="${t.collapsed ? 'Show' : 'Hide'} subtasks" aria-expanded="${!t.collapsed}">
         ${icon(t.collapsed ? 'chevron-right' : 'chevron-down')}<span>${nDone}/${subs.length}</span>
-      </button>` : ''}
+      </button>`}` : ''}
       ${t.notes ? `<button class="ghost icon small notes" data-act="edit" title="${esc(t.notes.slice(0, 200))}">${icon('notes')}</button>` : ''}
-      ${showCat ? `<span class="cat">${esc(categoryName(t.categoryId))}</span>` : ''}
+      ${showCat ? `<span class="cat">${esc(categoryName(t.categoryId))}${flat && t.parentId
+        ? ` › ${fmtTitle(store.find(t.parentId).title, false)}` : ''}</span>` : ''}
       ${dueChip(t.due, 'edit-due')}
       ${priorityPicker(t.id, t.priority, 'set-priority')}
       <button class="ghost icon small reveal" data-act="add-sub" title="Add subtask">${icon('list-plus')}</button>
@@ -434,6 +443,40 @@ function addRow(catId) {
         ${priorityPicker('new', draft.priority, 'draft-priority', true)}
       </div>
     </form>`;
+}
+
+// Due: open tasks and subtasks with a due date, from every category, grouped
+// by when they're due. Earliest first, then by priority.
+const dueTasks = () => store.get().tasks.filter(t => t.due && !t.completedAt)
+  .sort((a, b) => a.due.localeCompare(b.due) || store.PRIORITIES.indexOf(a.priority) - store.PRIORITIES.indexOf(b.priority) || byOrder(a, b));
+
+function renderDue(main) {
+  const today = new Date();
+  const groups = [
+    ['Overdue', ymd(addDays(today, -1)), 'overdue'],
+    ['Today', ymd(today), 'today'],
+    ['Tomorrow', ymd(addDays(today, 1))],
+    ['Next 7 days', ymd(addDays(today, 7))],
+    ['Later', '9999-12-31'],
+  ];
+  const list = dueTasks();
+  let i = 0;
+
+  main.innerHTML = `
+    <div class="page">
+      <div class="view-head"><h1>Due</h1></div>
+      ${list.length ? groups.map(([label, until, cls]) => {
+        const end = list.findIndex((t, j) => j >= i && t.due > until);
+        const items = list.slice(i, end === -1 ? list.length : end);
+        i += items.length;
+        return items.length ? `
+        <section class="group ${cls || ''}">
+          <h2>${label} <span class="count">${items.length}</span></h2>
+          <ul class="tasks">${items.map(t => taskRow(t, 0, true, true)
+            + (subDraft?.parentId === t.id ? subAddRow(1) : '')).join('')}</ul>
+        </section>` : '';
+      }).join('') : `<div class="empty">${icon('calendar')}<p>Tasks with a due date show up here, from every category.</p></div>`}
+    </div>`;
 }
 
 function renderArchive(main) {
@@ -681,7 +724,8 @@ function startRename(span) {
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter') finish(true);
     if (e.key === 'Escape') finish(false);
-    if (e.key !== 'Tab') return;
+    // The Due view lists tasks out of their tree, so there's nothing to nest under.
+    if (e.key !== 'Tab' || route().view === 'due') return;
 
     e.preventDefault();
     let parentId;

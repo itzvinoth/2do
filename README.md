@@ -7,6 +7,7 @@ It runs as a Linux desktop app or as an installable PWA.
 
 - Categories: create as many as you need (Personal, Project X, …)
 - Priorities (high, medium, low) and due dates
+- A **Due** view that gathers tasks with a due date from every category: overdue, today, tomorrow and later
 - Subtasks, nested as deep as you like
 - Drag and drop to put tasks and subtasks in your own order
 - Open a task with many subtasks full screen
@@ -152,6 +153,13 @@ with its subtasks, and any open subtasks are finished with it. The snackbar offe
 **Undo**. The archive groups tasks by the day you finished them (Today, Yesterday, then dates). Hover over a title to
 see the exact finish, creation and due times. Use the reopen icon to bring a task back. Click **N finished** under a
 list to show its finished tasks right there, grouped the same way; click it again to hide them.
+
+**Due.** Click **Due** in the sidebar to see every open task and subtask that has a due date, from all categories,
+in one list. They're grouped into **Overdue**, **Today**, **Tomorrow**, **Next 7 days** and **Later**, earliest
+first and then by priority. Each task shows its category, and a subtask also shows the task it belongs to. You can tick,
+rename, reschedule and edit tasks here as usual; a task with subtasks has a progress chip that opens it full screen.
+Tasks can't be dragged to reorder in this view. The number next to **Due** in the sidebar is how many tasks are due
+today or overdue.
 
 **Categories.** Type a name in **New category** in the sidebar and press Enter. To rename or delete a category, open
 it and use the ⋮ menu. Deleting a category also deletes its tasks. The same menu has **Copy as Markdown**, which
