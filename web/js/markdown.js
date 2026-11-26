@@ -69,6 +69,20 @@ export function categoryToMarkdown(cat, roots, tasks) {
   return out.join('\n');
 }
 
+// Chosen tasks, for copying: each with its chosen subtasks under it. `roots`
+// are the chosen tasks whose parent wasn't chosen, in the order to list them.
+// Tasks from more than one category go under a heading per category.
+export function selectionToMarkdown(roots, chosen, categories) {
+  const byCat = Map.groupBy(roots, t => t.categoryId);
+  const out = [];
+  for (const [catId, list] of byCat) {
+    if (byCat.size > 1) out.push(`## ${categories.find(c => c.id === catId)?.name ?? '?'}`, '');
+    list.forEach(t => write(out, chosen, t, 0, false));
+    if (byCat.size > 1) out.push('');
+  }
+  return out.join('\n').trimEnd();
+}
+
 // Open tasks first, then finished ones, each in their manual order.
 function children(tasks, parentId) {
   return tasks.filter(t => (t.parentId || null) === parentId)

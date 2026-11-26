@@ -1257,6 +1257,51 @@ dialog {
   }
 }
 
+/* Select mode: rows keep just their checkbox, title, chips and subtask
+   toggle; clicking a title selects it. A bar at the bottom copies them. */
+.page.selecting {
+  .task {
+    :is(.drag, .reveal, .more-menu, .notes, ot-dropdown) {
+      display: none;
+    }
+
+    /* Opening a task full screen would leave select mode. */
+    .chip:is(.due, [data-act=focus]) {
+      pointer-events: none;
+    }
+
+    label.title {
+      cursor: pointer;
+    }
+  }
+
+  .add-row {
+    display: none;
+  }
+}
+
+.select-bar {
+  position: sticky;
+  bottom: var(--space-3);
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-medium);
+  box-shadow: var(--shadow-medium);
+
+  .n {
+    flex: 1;
+    font-size: var(--text-7);
+    color: var(--muted-foreground);
+  }
+}
+
 .snack {
   display: flex;
   align-items: center;

@@ -1,5 +1,5 @@
 import * as store from './store.js';
-import { toMarkdown, fromMarkdown, taskToMarkdown, categoryToMarkdown } from './markdown.js';
+import { toMarkdown, fromMarkdown, taskToMarkdown, categoryToMarkdown, selectionToMarkdown } from './markdown.js';
 import { mdToHtml, htmlToMd, setupEditor } from './editor.js';
 import { ymd, parseYmd, addDays, periodStart, shiftPeriod, recentPeriods } from './dates.js';
 
@@ -115,6 +115,12 @@ const showSubsDone = new Set();
 const SUBS_DONE_SHOWN = 2;
 const subsDoneHidden = (id, nDone) => nDone > SUBS_DONE_SHOWN && !showSubsDone.has(id);
 
+// Select mode, for copying several tasks at once: row checkboxes select tasks
+// instead of finishing them. Available in the views that list open tasks.
+let selecting = false;
+const selected = new Set();
+const canSelect = view => ['all', 'category', 'due', 'task'].includes(view);
+
 function render() {
   renderSidebar();
 
@@ -128,6 +134,10 @@ function render() {
   main.querySelector('.page').insertAdjacentHTML('afterbegin', `
     <div class="page-resize start" title="Drag to resize, double-click to reset"></div>
     <div class="page-resize end" title="Drag to resize, double-click to reset"></div>`);
+  if (selecting) {
+    main.querySelector('.page').classList.add('selecting');
+    main.querySelector('.page').insertAdjacentHTML('beforeend', selectBar());
+  }
 
   if (focusId) {
     document.getElementById(focusId)?.focus();
@@ -251,6 +261,7 @@ function renderTasks(main, catId) {
       <div class="view-head">
         <h1>${esc(catId ? categoryName(catId) : 'All tasks')}</h1>
         <span class="actions">
+        ${list.length ? selectButton() : ''}
         ${collapseAllButton(catId)}
         ${catId ? `
         <button class="ghost icon" data-act="cat-notes" title="${cat.notes ? 'Edit notes' : 'Add notes'}">${icon('notes')}</button>
@@ -278,6 +289,47 @@ function renderTasks(main, catId) {
       </button>
       ${showDone ? doneGroups(done, !catId) : ''}` : ''}
     </div>`;
+}
+
+// Starts select mode.
+const selectButton = () => selecting ? '' : `
+  <button class="ghost icon" data-act="select-start" title="Select tasks to copy" aria-label="Select tasks to copy">${icon('list-checks')}</button>`;
+
+// Select mode's bar, kept at the bottom of the page.
+function selectBar() {
+  const n = selected.size;
+  return `
+    <div class="select-bar" role="toolbar" aria-label="Selected tasks">
+      <span class="n" aria-live="polite">${n ? `${plural(n, 'task')} selected` : 'Select tasks to copy'}</span>
+      <button class="ghost small" data-act="select-all">Select all</button>
+      <button class="small" data-act="select-copy" ${n ? '' : 'disabled'}>${icon('copy')} Copy as Markdown</button>
+      <button class="ghost small" data-act="select-end" title="Leave select mode (Esc)">Done</button>
+    </div>`;
+}
+
+// Selecting a task selects its subtasks too; unselecting one unselects them.
+function setSelected(id, on) {
+  for (const t of [store.find(id), ...store.descendants(id)]) {
+    if (on) selected.add(t.id);
+    else selected.delete(t.id);
+  }
+}
+
+function endSelect() {
+  selecting = false;
+  selected.clear();
+  render();
+}
+
+// Copies the selected tasks, in the order they're shown, each with its
+// selected subtasks.
+function copySelected() {
+  const chosen = store.get().tasks.filter(t => selected.has(t.id));
+  const shown = [...$('#view').querySelectorAll('.task[data-id]')].map(r => r.dataset.id);
+  const pos = t => (shown.indexOf(t.id) + 1) || Infinity;
+  const roots = chosen.filter(t => !selected.has(t.parentId)).sort((a, b) => pos(a) - pos(b));
+  copyText(selectionToMarkdown(roots, chosen, store.get().categories), `${plural(chosen.length, 'task')} copied as Markdown.`);
+  endSelect();
 }
 
 // Expands or collapses every task with subtasks in a category, or in all of
@@ -340,6 +392,7 @@ function renderFocus(main, t) {
         <h1 class="${t.completedAt ? 'done' : ''}">${fmtTitle(t.title)}</h1>
         <span class="actions">
           <span class="count" title="Subtasks finished">${subs.filter(s => s.completedAt).length}/${subs.length}</span>
+          ${subs.length ? selectButton() : ''}
           <button class="ghost icon" data-act="edit" title="Details">${icon('pencil')}</button>
           <button class="ghost icon" data-act="unfocus" title="Exit full screen (Esc)">${icon('minimize')}</button>
         </span>
@@ -393,8 +446,11 @@ function taskRow(t, depth, showCat, flat = false) {
       ${t.completedAt || flat ? '' : `data-parent="${t.parentId || ''}"`} style="--depth: ${depth}">
       ${t.completedAt || flat ? '' : `
       <button class="ghost icon small reveal drag" title="Drag to reorder, or press ↑ ↓" aria-label="Reorder">${icon('grip')}</button>`}
+      ${selecting ? `
+      <input type="checkbox" id="sel-${t.id}" data-act="select" ${selected.has(t.id) ? 'checked' : ''}>
+      <label class="title" for="sel-${t.id}">${fmtTitle(t.title)}</label>` : `
       <input type="checkbox" data-act="complete" ${t.completedAt ? 'checked' : ''} aria-label="Mark as done">
-      <span class="title" data-act="rename" title="Click to edit">${fmtTitle(t.title)}</span>
+      <span class="title" data-act="rename" title="Click to edit">${fmtTitle(t.title)}</span>`}
       ${inProgress(t) ? `<span class="status" title="Started ${new Date(t.startedAt).toLocaleString()}"><span class="dot"></span>In progress</span>` : ''}
       ${subs.length ? `
       ${flat ? `
@@ -505,7 +561,7 @@ function renderDue(main) {
 
   main.innerHTML = `
     <div class="page">
-      <div class="view-head"><h1>Due</h1></div>
+      <div class="view-head"><h1>Due</h1><span class="actions">${list.length ? selectButton() : ''}</span></div>
       ${list.length ? groups.map(([label, until, cls]) => {
         const end = list.findIndex((t, j) => j >= i && t.due > until);
         const items = list.slice(i, end === -1 ? list.length : end);
@@ -996,6 +1052,14 @@ function bind() {
     if (menu?.matches(':popover-open')) menu.hidePopover();
   });
 
+  // Esc leaves select mode, unless it's for a dialog or a menu.
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !selecting || e.defaultPrevented) return;
+    if (e.target.closest('dialog') || document.querySelector(':popover-open')) return;
+    e.preventDefault();
+    endSelect();
+  });
+
   // Esc leaves a task's full-screen view, unless it's for something else:
   // typing, a dialog or a menu.
   document.addEventListener('keydown', e => {
@@ -1018,6 +1082,8 @@ function bind() {
     $('[data-sidebar-layout]').removeAttribute('data-sidebar-open');
     draft.title = '';
     draft.parentId = lastAddedId = null;
+    selecting = false;
+    selected.clear();
     subDraft = null;
     focusId = 'add-title';
     render();
@@ -1110,6 +1176,12 @@ function bind() {
         render();
         break;
 
+      case 'select':
+        setSelected(id, el.checked);
+        render();
+        $(`#sel-${id}`)?.focus();
+        break;
+
       case 'draft-due':
         draft.due = el.value || null;
         focusId = 'add-title';
@@ -1154,6 +1226,25 @@ function bind() {
     const habitId = el.closest('.habit')?.dataset.habit;
 
     switch (el.dataset.act) {
+      case 'select-start':
+        selecting = true;
+        render();
+        $('#view .task input[data-act=select]')?.focus();
+        break;
+
+      case 'select-all':
+        $('#view').querySelectorAll('.task[data-id]:not(.sub-stack, .done)').forEach(r => setSelected(r.dataset.id, true));
+        render();
+        break;
+
+      case 'select-copy':
+        copySelected();
+        break;
+
+      case 'select-end':
+        endSelect();
+        break;
+
       case 'habit-period':
         toggleHabit(habitId, el.dataset.period);
         break;
