@@ -410,6 +410,9 @@ function taskRow(t, depth, showCat, flat = false) {
         ? ` › ${fmtTitle(store.find(t.parentId).title, false)}` : ''}</span>` : ''}
       ${dueChip(t.due, 'edit-due')}
       ${priorityPicker(t.id, t.priority, 'set-priority')}
+      ${t.completedAt ? '' : `
+      <button class="ghost icon small reveal" data-act="progress" title="${inProgress(t) ? 'Stop progress' : 'Start progress'}"
+        aria-pressed="${inProgress(t)}">${icon(inProgress(t) ? 'pause' : 'play')}</button>`}
       <button class="ghost icon small reveal" data-act="add-sub" title="Add subtask">${icon('list-plus')}</button>
       <button class="ghost icon small reveal" data-act="edit" title="Details">${icon('pencil')}</button>
       ${taskMenu(t, subs.length)}
@@ -417,7 +420,7 @@ function taskRow(t, depth, showCat, flat = false) {
 }
 
 // Everything else you can do with a task, with labels, in its ⋯ menu. On
-// touch screens this menu is the only control shown, so it repeats the two
+// touch screens this menu is the only control shown, so it repeats the ones
 // shown on hover.
 function taskMenu(t, nSubs) {
   const item = (act, ic, label, cls = '') =>

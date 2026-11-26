@@ -107,14 +107,15 @@ optional settings:
 
 Press **Esc** to clear the input.
 
-**Working with tasks.** Hover over a task to see its controls: the add-subtask icon (lines with a +), the pencil
-for details, and the ⋮ menu with everything else, labelled. On touch screens and in narrow windows only the ⋮ menu is
-shown; it also has **Details** and **Add subtask**, and the dates and flags move to a second line under the title.
+**Working with tasks.** Hover over a task to see its controls: the play icon to start progress (pause to stop it),
+the add-subtask icon (lines with a +), the pencil for details, and the ⋮ menu with everything else, labelled. On touch
+screens and in narrow windows only the ⋮ menu is shown; it also has **Start progress**, **Details** and **Add
+subtask**, and the dates and flags move to a second line under the title.
 
 | Action | How |
 |---|---|
 | Rename | Click the title, edit it, then press Enter (or Esc to cancel) |
-| Mark as in progress | ⋮ menu, **Start progress**. The task gets a blue **In progress** chip. **Stop progress** in the same menu stops it. Hover over the chip to see when you started |
+| Mark as in progress | Click the play icon, or ⋮ menu, **Start progress**. The task gets a blue **In progress** chip. The pause icon, or **Stop progress** in the same menu, stops it. Hover over the chip to see when you started |
 | Change priority | Click the flag. Red is high, amber is medium, and low shows no flag |
 | Change due date | Click the date (or the calendar icon) to open the task dialog with the date selected. Overdue dates turn red and today's turn amber |
 | Notes, or move to another category | Pencil icon, or **Details** in the ⋮ menu. Notes have a small formatting toolbar: bold, italic, strikethrough, code, bulleted and numbered lists, and links. Shortcuts: Ctrl+B, Ctrl+I, Ctrl+K for a link, Tab / Shift+Tab to indent a list item. Ctrl+click a link to open it. Pasted text comes in unformatted |
