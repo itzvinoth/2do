@@ -173,9 +173,13 @@ const inProgress = t => !!t.startedAt && !t.completedAt;
 // Tasks are in the order you put them in (store.moveTask).
 const byOrder = (a, b) => a.order - b.order;
 
-// Open top-level tasks shown in a view, in display order.
-const rootsFor = catId => store.get().tasks
-  .filter(t => !t.parentId && !t.completedAt && (!catId || t.categoryId === catId)).sort(byOrder);
+// Open top-level tasks shown in a view, in display order. All tasks groups
+// them by category, in sidebar order.
+function rootsFor(catId) {
+  const cats = store.get().categories.map(c => c.id);
+  return store.get().tasks.filter(t => !t.parentId && !t.completedAt && (!catId || t.categoryId === catId))
+    .sort((a, b) => cats.indexOf(a.categoryId) - cats.indexOf(b.categoryId) || byOrder(a, b));
+}
 
 // Subtasks of a task: open ones, then finished ones.
 const childrenOf = id => store.get().tasks.filter(t => t.parentId === id)
@@ -238,8 +242,6 @@ function renderTasks(main, catId) {
   const cat = categories.find(c => c.id === catId);
   const list = rootsFor(catId);
   const done = finishedRoots(catId);
-  const parents = parentsFor(catId);
-  const anyOpen = parents.some(t => !t.collapsed);
 
   if (!categories.some(c => c.id === draft.categoryId)) draft.categoryId = categories[0]?.id ?? null;
   if (draft.parentId && !visibleOpen().some(t => t.id === draft.parentId)) draft.parentId = null;
@@ -249,10 +251,7 @@ function renderTasks(main, catId) {
       <div class="view-head">
         <h1>${esc(catId ? categoryName(catId) : 'All tasks')}</h1>
         <span class="actions">
-        ${parents.length ? `
-        <button class="ghost icon" data-act="${anyOpen ? 'collapse-all' : 'expand-all'}"
-          title="${anyOpen ? 'Collapse' : 'Expand'} all subtasks" aria-label="${anyOpen ? 'Collapse' : 'Expand'} all subtasks">
-          ${icon(anyOpen ? 'chevrons-down-up' : 'chevrons-up-down')}</button>` : ''}
+        ${collapseAllButton(catId)}
         ${catId ? `
         <button class="ghost icon" data-act="cat-notes" title="${cat.notes ? 'Edit notes' : 'Add notes'}">${icon('notes')}</button>
         <ot-dropdown>
@@ -268,7 +267,8 @@ function renderTasks(main, catId) {
 
       ${cat?.notes ? `<div class="cat-notes rich" data-act="cat-notes" title="Click to edit">${mdToHtml(cat.notes)}</div>` : ''}
 
-      <ul class="tasks">${list.map(t => taskTree(t, 0, !catId)).join('')}</ul>
+      ${catId ? `<ul class="tasks">${list.map(t => taskTree(t, 0, false)).join('')}</ul>`
+        : categories.map(c => categoryGroup(c, list.filter(t => t.categoryId === c.id))).join('')}
 
       ${categories.length ? addRow(catId) : `<p class="hint">Create a category in the sidebar to start adding tasks.</p>`}
 
@@ -278,6 +278,32 @@ function renderTasks(main, catId) {
       </button>
       ${showDone ? doneGroups(done, !catId) : ''}` : ''}
     </div>`;
+}
+
+// Expands or collapses every task with subtasks in a category, or in all of
+// them if catId is empty. Shows nothing if there are none.
+function collapseAllButton(catId, cls = '') {
+  const parents = parentsFor(catId);
+  if (!parents.length) return '';
+  const label = `${parents.some(t => !t.collapsed) ? 'Collapse' : 'Expand'} all subtasks${catId ? ` in ${categoryName(catId)}` : ''}`;
+  const collapse = label.startsWith('Collapse');
+  return `
+    <button class="ghost icon ${cls}" data-act="${collapse ? 'collapse-all' : 'expand-all'}" data-cat="${catId || ''}"
+      title="${esc(label)}" aria-label="${esc(label)}">${icon(collapse ? 'chevrons-down-up' : 'chevrons-up-down')}</button>`;
+}
+
+// In All tasks, each category's open tasks under its name, with its own
+// expand/collapse all button.
+function categoryGroup(c, list) {
+  if (!list.length) return '';
+  return `
+    <section class="group cat-group">
+      <div class="group-head">
+        <h2><a href="#/c/${c.id}">${esc(c.name)}</a> <span class="count">${list.length}</span></h2>
+        ${collapseAllButton(c.id, 'small')}
+      </div>
+      <ul class="tasks">${list.map(t => taskTree(t, 0, false)).join('')}</ul>
+    </section>`;
 }
 
 // A task row followed by its subtasks, unless collapsed.
@@ -1209,7 +1235,7 @@ function bind() {
 
       case 'collapse-all':
       case 'expand-all':
-        store.setCollapsed(parentsFor(route().id).map(t => t.id), el.dataset.act === 'collapse-all');
+        store.setCollapsed(parentsFor(el.dataset.cat || route().id).map(t => t.id), el.dataset.act === 'collapse-all');
         break;
 
       case 'progress':
@@ -1304,8 +1330,9 @@ function bind() {
 // (the open tasks with the same parent); its subtasks move with it. A line
 // shows where it will land. With the handle focused, ↑ and ↓ move it too.
 
-// The open sibling rows a task can be moved among, itself included.
-const siblingRows = row => [...$('#view').querySelectorAll(`.task[data-parent="${row.dataset.parent}"]`)];
+// The open sibling rows a task can be moved among, itself included. In All
+// tasks, only those in the same category's list.
+const siblingRows = row => [...row.closest('.tasks').querySelectorAll(`.task[data-parent="${row.dataset.parent}"]`)];
 const depthOf = row => parseInt(row.style.getPropertyValue('--depth')) || 0;
 
 // A row and the rows of everything nested under it.

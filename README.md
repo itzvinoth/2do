@@ -138,7 +138,7 @@ menu, to type subtasks right below it. Press Esc when you're done.
 | Action | How |
 |---|---|
 | Collapse or expand subtasks | Click the `2/5` progress chip next to the parent task |
-| Collapse or expand all subtasks | Click the double-chevron icon at the top right of a category (or **All tasks**). It collapses every task with subtasks in that list, at every level, or expands them all again if everything is already collapsed |
+| Collapse or expand all subtasks | Click the double-chevron icon at the top right of a category (or **All tasks**). It collapses every task with subtasks in that list, at every level, or expands them all again if everything is already collapsed. In **All tasks**, each category's heading has its own icon that does the same for just that category |
 | Make a task a subtask of the one above it | Click its title to rename it, then press **Tab** |
 | Move a subtask up a level | Click its title, then press **Shift+Tab** |
 | Open a task full screen | ⋮ menu of a task that has subtasks, **Open full screen**. The task becomes the page heading with its notes, its subtasks fill the page and the sidebar folds away. New tasks you add there are its subtasks, and you can open a subtask full screen in turn; the links above the heading lead back up. Click the collapse icon or press **Esc** to go back to where you were |
@@ -161,6 +161,9 @@ first and then by priority. Each task shows its category, and a subtask also sho
 rename, reschedule and edit tasks here as usual; a task with subtasks has a progress chip that opens it full screen.
 Tasks can't be dragged to reorder in this view. The number next to **Due** in the sidebar is how many tasks are due
 today or overdue.
+
+**All tasks** lists the open tasks of every category, each under its category's name, in the same order as the
+sidebar. Click a name to open that category. Tasks can be dragged to reorder them within their category.
 
 **Categories.** Type a name in **New category** in the sidebar and press Enter. To rename or delete a category, open
 it and use the ⋮ menu. Deleting a category also deletes its tasks. The same menu has **Copy as Markdown**, which
