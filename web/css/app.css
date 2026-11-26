@@ -1092,6 +1092,67 @@ dialog {
   }
 }
 
+/* Keyboard shortcuts: one section per context, keys on the left. */
+#dlg-keys {
+  width: min(100% - 2rem, 34rem);
+
+  .keys {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  /* Separate cards, rather than Oat's joined accordion. */
+  details {
+    margin: 0;
+    border-radius: var(--radius-medium);
+  }
+
+  /* The label and its hint stay together, with the chevron at the end. */
+  summary {
+    justify-content: flex-start;
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-7);
+    font-weight: var(--font-semibold);
+
+    &::after {
+      margin-inline-start: auto;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: -2px;
+    }
+
+    span {
+      font-weight: var(--font-normal);
+      color: var(--muted-foreground);
+    }
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: 9rem 1fr;
+    gap: var(--space-1) var(--space-3);
+    margin: var(--space-3);
+  }
+
+  dt, dd {
+    margin: 0;
+    font-size: var(--text-7);
+  }
+
+  dt {
+    color: var(--muted-foreground);
+    white-space: nowrap;
+  }
+}
+
+/* The menu item's ? hint sits at the far right. */
+#file-menu kbd {
+  margin-inline-start: auto;
+  font-size: var(--text-8);
+}
+
 /* The notes dialogs are as wide as the task list, so notes have room. */
 #dlg-task, #dlg-cat-notes {
   width: min(100% - 2rem, var(--page-width, 65rem));

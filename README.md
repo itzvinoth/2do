@@ -184,6 +184,10 @@ from the chip on the right, and press Enter. Routines are grouped by how often t
 - The ⋮ menu renames a routine, changes how often it repeats (its history is kept), or deletes it, with **Undo** in the
   snackbar.
 
+**Keyboard shortcuts.** Press **?** (when you're not typing), or pick **Keyboard shortcuts** in the ⋮ menu at the top
+right, to see every shortcut. They're grouped by where they work (adding tasks, editing a title, notes, …); click a
+group, or Tab to it and press Enter or Space, to expand or collapse it.
+
 **Color theme.** Click the palette icon at the top right and pick one of 10 themes: Classic (follows your
 system's light or dark mode), Paper, Sage, Mist, Blush, Lavender and Peach (light), or Slate, Forest and Dusk (dark).
 The choice is remembered on this computer; it isn't part of your exported tasks.

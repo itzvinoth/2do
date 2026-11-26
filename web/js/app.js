@@ -963,6 +963,14 @@ function bind() {
     leaveFocus();
   });
 
+  // ? shows the keyboard shortcuts, unless you're typing.
+  document.addEventListener('keydown', e => {
+    if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.closest('input, textarea, select, [contenteditable]') || document.querySelector('dialog[open]')) return;
+    e.preventDefault();
+    $('#dlg-keys').showModal();
+  });
+
   window.addEventListener('hashchange', () => {
     if (!focused()) back = null;
     // Close the sidebar overlay on mobile after navigating.
