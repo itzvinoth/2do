@@ -830,6 +830,204 @@ button.chip.progress {
   color: var(--muted-foreground);
 }
 
+/* Habits. A header and rows on the same grid, so the column labels line up
+   with each habit's cells: check button, name, cells, menu. */
+
+.habit-group {
+  margin-block-end: var(--space-8);
+}
+
+.habit-head, .habit {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto 2rem;
+  align-items: center;
+  column-gap: var(--space-3);
+  padding-inline: var(--space-2);
+}
+
+.habit-head {
+  align-items: end;
+  padding-block-end: var(--space-1);
+  border-bottom: 1px solid var(--border);
+
+  h2 {
+    grid-column: 1 / 3;
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--text-7);
+    font-weight: var(--font-semibold);
+    color: var(--muted-foreground);
+
+    .count {
+      font-weight: var(--font-normal);
+      color: var(--faint-foreground);
+    }
+  }
+
+  .labels {
+    grid-column: 3;
+  }
+}
+
+.habit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.habit {
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--border);
+  transition: background-color var(--transition-fast);
+
+  &:hover, &:focus-within {
+    background-color: var(--faint);
+  }
+
+  &:is(:hover, :focus-within) .reveal {
+    opacity: 1;
+  }
+}
+
+/* The big round check for the current period. */
+.habit-check {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  color: transparent;
+  background: transparent;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+
+  svg.i {
+    stroke-width: 3;
+  }
+
+  &:hover:not(:disabled) {
+    background: transparent;
+    border-color: var(--progress);
+    color: color-mix(in srgb, var(--progress) 50%, transparent);
+  }
+
+  .habit.on & {
+    color: var(--background);
+    background-color: var(--progress);
+    border-color: var(--progress);
+  }
+
+  &.pop {
+    animation: pop 250ms ease-out;
+  }
+}
+
+.habit-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: var(--font-medium);
+
+    a {
+      color: var(--progress);
+    }
+  }
+
+  .stats {
+    display: flex;
+    gap: var(--space-3);
+    font-size: var(--text-8);
+    color: var(--faint-foreground);
+  }
+
+  .streak {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    color: var(--warning);
+    font-weight: var(--font-medium);
+
+    svg.i {
+      width: 0.875rem;
+      height: 0.875rem;
+    }
+  }
+}
+
+/* One cell per period, the current one last and outlined. When there isn't
+   room, the oldest are cut off on the left. */
+.cells {
+  --cell: 1.375rem;
+  display: flex;
+  justify-content: flex-end;
+  gap: 3px;
+  min-width: 0;
+  padding: 3px;
+  overflow: hidden;
+
+  > * {
+    flex-shrink: 0;
+    width: var(--cell);
+  }
+}
+
+.cell {
+  height: var(--cell);
+  padding: 0;
+  background-color: var(--muted);
+  border: 0;
+  border-radius: var(--radius-small);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), transform var(--transition-fast);
+
+  &:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--progress) 35%, var(--muted));
+    transform: scale(1.1);
+  }
+
+  &.done, &.done:hover:not(:disabled) {
+    background-color: var(--progress);
+  }
+
+  &.current {
+    outline: 2px solid color-mix(in srgb, var(--progress) 45%, transparent);
+    outline-offset: 1px;
+  }
+}
+
+.cells.labels span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.625rem;
+  line-height: 1.3;
+  color: var(--faint-foreground);
+  font-variant-numeric: tabular-nums;
+
+  b {
+    min-height: 1.3em;
+    font-weight: var(--font-medium);
+    white-space: nowrap;
+  }
+
+  &:last-child {
+    color: var(--foreground);
+  }
+}
+
+@keyframes pop {
+  50% { transform: scale(1.15); }
+}
+
 /* Archive. */
 
 .group {
@@ -1025,6 +1223,25 @@ dialog {
   :root {
     --indent: 1.25rem;
   }
+
+  /* Habit cells go on a second line, under the name. */
+  .habit-head, .habit {
+    grid-template-columns: 2rem minmax(0, 1fr) 2rem;
+    row-gap: var(--space-2);
+  }
+
+  .habit-head .labels, .habit .cells {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
+
+  .habit .more {
+    opacity: 1;
+  }
+
+  .cells {
+    --cell: 1.125rem;
+  }
 }
 
 @keyframes pulse {
@@ -1033,6 +1250,10 @@ dialog {
 
 @media (prefers-reduced-motion: reduce) {
   .task .status .dot {
+    animation: none;
+  }
+
+  .habit-check.pop {
     animation: none;
   }
 }

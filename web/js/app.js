@@ -1,6 +1,7 @@
 import * as store from './store.js';
 import { toMarkdown, fromMarkdown, taskToMarkdown, categoryToMarkdown } from './markdown.js';
 import { mdToHtml, htmlToMd, setupEditor } from './editor.js';
+import { ymd, parseYmd, addDays, periodStart, shiftPeriod, recentPeriods } from './dates.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 
@@ -42,16 +43,12 @@ function fmtTitle(s, links = true) {
 const icon = name => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
 // Dates. Due dates are local YYYY-MM-DD strings.
-const pad = n => String(n).padStart(2, '0');
-const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
 function fmtDay(d) {
   const today = new Date();
   if (ymd(d) === ymd(today)) return 'Today';
   if (ymd(d) === ymd(addDays(today, -1))) return 'Yesterday';
-  return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 function fmtShort(d) {
@@ -72,11 +69,11 @@ const dueState = due => !due ? '' : due < ymd(new Date()) ? 'overdue' : due === 
 
 const fmtTime = d => d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
-// Routing: #/all, #/archive, #/c/<category id>, and #/t/<task id> for a
-// task's full-screen view.
+// Routing: #/all, #/archive, #/routines, #/c/<category id>, and #/t/<task id>
+// for a task's full-screen view.
 function route() {
   const [, view, id] = location.hash.split('/');
-  if (view === 'archive') return { view: 'archive' };
+  if (view === 'archive' || view === 'routines') return { view };
   if (view === 'c' && store.get().categories.some(c => c.id === id)) return { view: 'category', id };
   if (view === 't' && store.find(id)) return { view: 'task', id };
   return { view: 'all' };
@@ -118,6 +115,7 @@ function render() {
   const r = route();
   const main = $('#view');
   if (r.view === 'archive') renderArchive(main);
+  else if (r.view === 'routines') renderHabits(main);
   else if (r.view === 'task') renderFocus(main, store.find(r.id));
   else renderTasks(main, r.view === 'category' ? r.id : null);
   main.querySelector('.page').insertAdjacentHTML('afterbegin', `
@@ -148,6 +146,7 @@ function renderSidebar() {
 
   $('#count-all').textContent = open.length || '';
   $('#count-archive').textContent = (roots.length - open.length) || '';
+  $('#count-habits').textContent = store.get().habits.filter(h => !habitDone(h, currentPeriod(h.every))).length || '';
 
   $('#nav-categories').innerHTML = categories.map(c => {
     const n = open.filter(t => t.categoryId === c.id).length;
@@ -506,6 +505,157 @@ function archiveSubs(id, depth) {
     </li>${archiveSubs(t.id, depth + 1)}`).join('');
 }
 
+// Habits. They're grouped by how often they repeat; each group shows the same
+// recent periods as columns, so the columns line up, with the current one
+// last. The big button checks off the current period; the cells check off
+// past ones.
+
+const EVERY = { day: 'Daily', week: 'Weekly', month: 'Monthly' };
+const THIS_PERIOD = { day: 'today', week: 'this week', month: 'this month' };
+const HABIT_COLUMNS = { day: 14, week: 12, month: 12 };
+
+const habitDraft = { name: '', every: 'day' };
+// The habit just checked off, whose button pops once.
+let poppedHabit = null;
+
+const currentPeriod = every => ymd(periodStart(new Date(), every));
+
+// The periods a habit was done in, as their start dates.
+const donePeriods = h => new Set(h.log.map(s => ymd(periodStart(parseYmd(s), h.every))));
+const habitDone = (h, period) => donePeriods(h).has(period);
+
+// Done periods in a row, up to now. The current period doesn't break a
+// streak while it's still under way.
+function streak(h, done) {
+  let p = periodStart(new Date(), h.every);
+  if (!done.has(ymd(p))) p = shiftPeriod(p, h.every, -1);
+  let n = 0;
+  for (; done.has(ymd(p)); p = shiftPeriod(p, h.every, -1)) n++;
+  return n;
+}
+
+function bestStreak(h, done) {
+  let best = 0;
+  for (const k of done) {
+    if (done.has(ymd(shiftPeriod(parseYmd(k), h.every, -1)))) continue;
+    let n = 0;
+    for (let p = parseYmd(k); done.has(ymd(p)); p = shiftPeriod(p, h.every, 1)) n++;
+    best = Math.max(best, n);
+  }
+  return best;
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function periodName(d, every) {
+  if (every === 'month') return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  if (every === 'week') return `Week of ${fmtShort(d)}`;
+  return fmtDay(d);
+}
+
+// Column labels: weekday over date, month over the Monday's date (when the
+// month changes), or year over month (in January and the first column).
+function columnLabel(d, every, prev) {
+  const [top, bottom] =
+    every === 'day' ? [d.toLocaleDateString(undefined, { weekday: 'narrow' }), d.getDate()]
+    : every === 'week' ? [!prev || prev.getMonth() !== d.getMonth() ? d.toLocaleDateString(undefined, { month: 'short' }) : '', d.getDate()]
+    : [!prev || d.getMonth() === 0 ? `’${String(d.getFullYear()).slice(2)}` : '', d.toLocaleDateString(undefined, { month: 'narrow' })];
+  return `<span><b>${top}</b>${bottom}</span>`;
+}
+
+function renderHabits(main) {
+  const { habits } = store.get();
+  main.innerHTML = `
+    <div class="page habits">
+      <div class="view-head"><h1>Routines</h1></div>
+      ${habits.length ? Object.keys(EVERY).map(every => habitGroup(every, habits.filter(h => h.every === every))).join('')
+        : `<div class="empty">${icon('repeat')}<p>Keep track of things you do every day, week or month.</p></div>`}
+      ${habitAddRow()}
+    </div>`;
+  poppedHabit = null;
+}
+
+function habitGroup(every, list) {
+  if (!list.length) return '';
+  const cols = recentPeriods(every, HABIT_COLUMNS[every]);
+  const nDone = list.filter(h => habitDone(h, ymd(cols.at(-1)))).length;
+  return `
+    <section class="habit-group">
+      <div class="habit-head">
+        <h2>${EVERY[every]} <span class="count">${nDone}/${list.length} ${THIS_PERIOD[every]}</span></h2>
+        <div class="cells labels" aria-hidden="true">${cols.map((d, i) => columnLabel(d, every, cols[i - 1])).join('')}</div>
+      </div>
+      <ul class="habit-list">${list.map(h => habitRow(h, cols)).join('')}</ul>
+    </section>`;
+}
+
+function habitRow(h, cols) {
+  const done = donePeriods(h);
+  const cur = ymd(cols.at(-1));
+  const on = done.has(cur);
+  const n = streak(h, done);
+  const best = bestStreak(h, done);
+
+  return `
+    <li class="habit ${on ? 'on' : ''}" data-habit="${h.id}">
+      <button class="habit-check ${on && poppedHabit === h.id ? 'pop' : ''}" data-act="habit-period" data-period="${cur}" aria-pressed="${on}"
+        title="${on ? `Done ${THIS_PERIOD[h.every]}. Click to undo` : `Mark as done ${THIS_PERIOD[h.every]}`}">${icon('check')}</button>
+      <div class="habit-main">
+        <span class="name">${fmtTitle(h.name)}</span>
+        <span class="stats">
+          ${n ? `<span class="streak" title="Current streak">${icon('flame')} ${plural(n, { day: 'day', week: 'week', month: 'month' }[h.every])}</span>`
+            : `<span>No streak yet</span>`}
+          ${best > n ? `<span title="Longest streak">Best ${best}</span>` : ''}
+        </span>
+      </div>
+      <div class="cells">${cols.map(d => {
+        const k = ymd(d);
+        return `<button class="cell ${done.has(k) ? 'done' : ''} ${k === cur ? 'current' : ''}" data-act="habit-period" data-period="${k}"
+          aria-pressed="${done.has(k)}" title="${periodName(d, h.every)}: ${done.has(k) ? 'done' : 'not done'}"></button>`;
+      }).join('')}</div>
+      <ot-dropdown class="more-menu">
+        <button type="button" class="ghost icon small reveal more" popovertarget="hmenu-${h.id}" title="More actions">${icon('more')}</button>
+        <menu popover id="hmenu-${h.id}">
+          <button type="button" role="menuitem" data-act="habit-rename">${icon('pencil')} Rename</button>
+          ${Object.entries(EVERY).map(([k, label]) => `
+          <button type="button" role="menuitem" data-act="habit-every" data-value="${k}">${icon('repeat')} ${label}
+            ${k === h.every ? `<span class="tick">${icon('check')}</span>` : ''}</button>`).join('')}
+          <button type="button" role="menuitem" data-act="habit-delete" class="danger">${icon('trash')} Delete</button>
+        </menu>
+      </ot-dropdown>
+    </li>`;
+}
+
+function habitAddRow() {
+  return `
+    <form class="add-row" autocomplete="off">
+      ${icon('plus')}
+      <input id="habit-name" placeholder="Add a routine" maxlength="200" value="${esc(habitDraft.name)}" aria-label="New routine">
+      <div class="extras">
+        <ot-dropdown>
+          <button type="button" class="chip" popovertarget="every-pick" title="How often">${icon('repeat')}<span>${EVERY[habitDraft.every]}</span></button>
+          <menu popover id="every-pick">
+            ${Object.entries(EVERY).map(([k, label]) => `
+            <button type="button" role="menuitem" data-act="habit-draft-every" data-value="${k}">${icon('repeat')} ${label}
+              ${k === habitDraft.every ? `<span class="tick">${icon('check')}</span>` : ''}</button>`).join('')}
+          </menu>
+        </ot-dropdown>
+      </div>
+    </form>`;
+}
+
+// Checks off a period, or unchecks it. The current period is logged as
+// today, a past one as its first day.
+function toggleHabit(id, period) {
+  const h = store.findHabit(id);
+  const inPeriod = s => ymd(periodStart(parseYmd(s), h.every)) === period;
+  const done = h.log.some(inPeriod);
+  const log = done ? h.log.filter(s => !inPeriod(s))
+    : [...h.log, period === currentPeriod(h.every) ? ymd(new Date()) : period].sort();
+  poppedHabit = done ? null : id;
+  store.updateHabit(id, { log });
+}
+
 // Inline title editing. Enter or blur saves, Escape cancels. Tab makes the
 // task a subtask of the one above it, Shift+Tab moves it up a level.
 function startRename(span) {
@@ -684,8 +834,8 @@ async function exportMarkdown() {
 
 async function importMarkdown(file) {
   const data = fromMarkdown(await file.text());
-  if (!data.tasks.length && !data.categories.length) {
-    ot.toast('No tasks or categories found in the file.', 'Nothing to import', { variant: 'warning' });
+  if (!data.tasks.length && !data.categories.length && !data.habits.length) {
+    ot.toast('No tasks, categories or routines found in the file.', 'Nothing to import', { variant: 'warning' });
     return;
   }
 
@@ -693,7 +843,8 @@ async function importMarkdown(file) {
   const { action } = await ask({
     title: `Import ${file.name}?`,
     message: `Found ${data.tasks.length - nSub} task(s)${nSub ? ` and ${nSub} subtask(s)` : ''} in ` +
-      `${data.categories.length} categor${data.categories.length === 1 ? 'y' : 'ies'}. ` +
+      `${data.categories.length} categor${data.categories.length === 1 ? 'y' : 'ies'}` +
+      `${data.habits.length ? `, and ${data.habits.length} routine(s)` : ''}. ` +
       'Merge adds them to your existing tasks. Replace deletes everything you have first.',
     buttons: [
       { label: 'Replace', value: 'replace', variant: 'danger', cls: 'outline' },
@@ -703,7 +854,7 @@ async function importMarkdown(file) {
 
   if (action === 'merge') {
     const n = store.merge(data);
-    ot.toast(`${n} new task(s) added.`, 'Imported', { variant: 'success' });
+    ot.toast(`${n.tasks} new task(s)${n.habits ? ` and ${n.habits} new routine(s)` : ''} added.`, 'Imported', { variant: 'success' });
   } else if (action === 'replace') {
     store.replace(data);
     location.hash = '#/all';
@@ -803,6 +954,7 @@ function bind() {
   main.addEventListener('input', e => {
     if (e.target.id === 'add-title') draft.title = e.target.value;
     if (e.target.id === 'sub-title') subDraft.title = e.target.value;
+    if (e.target.id === 'habit-name') habitDraft.name = e.target.value;
   });
 
   main.addEventListener('keydown', e => {
@@ -815,6 +967,18 @@ function bind() {
       } else if (e.key === 'Escape') {
         if (draft.title) draft.title = e.target.value = '';
         else if (!nestDraft(false) && focused()) leaveFocus();
+      }
+    }
+
+    if (e.target.id === 'habit-name') {
+      if (e.key === 'Enter' && habitDraft.name.trim()) {
+        e.preventDefault();
+        store.addHabit(habitDraft.name.trim(), habitDraft.every);
+        habitDraft.name = '';
+        focusId = 'habit-name';
+        render();
+      } else if (e.key === 'Escape') {
+        habitDraft.name = e.target.value = '';
       }
     }
 
@@ -884,7 +1048,7 @@ function bind() {
   main.addEventListener('click', async e => {
     // Links in titles and notes open in the browser instead of starting an
     // edit.
-    const a = e.target.closest('.title a, .cat-notes a, h1 a');
+    const a = e.target.closest('.title a, .cat-notes a, h1 a, .habit .name a');
     if (a) {
       e.preventDefault();
       store.openLink(a.href);
@@ -894,8 +1058,38 @@ function bind() {
     if (!el) return;
     // The task a control belongs to: its row, or the full-screen view's task.
     const id = el.closest('.task, .page[data-id]')?.dataset.id;
+    const habitId = el.closest('.habit')?.dataset.habit;
 
     switch (el.dataset.act) {
+      case 'habit-period':
+        toggleHabit(habitId, el.dataset.period);
+        break;
+
+      case 'habit-every':
+        store.updateHabit(habitId, { every: el.dataset.value });
+        break;
+
+      case 'habit-draft-every':
+        habitDraft.every = el.dataset.value;
+        focusId = 'habit-name';
+        render();
+        break;
+
+      case 'habit-rename': {
+        const { action, value } = await ask({
+          title: 'Rename routine', input: store.findHabit(habitId).name, maxLength: 200,
+          buttons: [{ label: 'Rename', value: 'ok' }],
+        });
+        if (action === 'ok' && value) store.updateHabit(habitId, { name: value });
+        break;
+      }
+
+      case 'habit-delete': {
+        const removed = store.deleteHabit(habitId);
+        toastAction('Routine deleted.', 'Undo', () => store.restoreHabit(removed));
+        break;
+      }
+
       case 'rename':
         startRename(el);
         break;
@@ -1211,6 +1405,15 @@ async function init() {
   $('#dlg-cat-notes .editor').prepend(toolbar);
   setupEditor($('#cat-notes'), toolbar, askUrl);
   render();
+
+  // Re-render when the date changes, so "today" moves on (not while you're
+  // typing, which a re-render would interrupt).
+  let today = ymd(new Date());
+  setInterval(() => {
+    if (today === ymd(new Date()) || document.activeElement?.matches('input, [contenteditable]')) return;
+    today = ymd(new Date());
+    render();
+  }, 60000);
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});

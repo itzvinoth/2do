@@ -2,7 +2,7 @@
 // immediately, falling back to the cache when offline. The data API is
 // never cached.
 
-const CACHE = '2do-v18';
+const CACHE = '2do-v20';
 const SHELL = [
   './',
   'index.html',
@@ -11,6 +11,7 @@ const SHELL = [
   'js/store.js',
   'js/markdown.js',
   'js/editor.js',
+  'js/dates.js',
   'vendor/oat/oat.min.css',
   'vendor/oat/oat.min.js',
   'manifest.webmanifest',

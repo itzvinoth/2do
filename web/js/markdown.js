@@ -14,21 +14,39 @@
 //   - [x] Pay rent `priority:medium` `done:2026-11-03T14:20:00.000Z`
 //
 // On import, `- [/] Title` also marks a task as in progress.
+//
+// Routines come last, under a "# Routines" heading ("# Habits" is read too),
+// with how often they repeat and the dates they were done on:
+//
+//   # Routines
+//
+//   - Go to the gym `every:day` `log:2026-11-17,2026-11-18`
 
 import { PRIORITIES, uid } from './store.js';
 
-const KEYS = ['priority', 'due', 'started', 'done', 'created'];
+const KEYS = ['priority', 'due', 'started', 'done', 'created', 'every', 'log'];
+const EVERY = ['day', 'week', 'month'];
 const reToken = new RegExp(`\\s+\`(${KEYS.join('|')}):([^\`\\s]+)\`$`);
 const reTask = /^[-*+]\s+(?:\[([ xX/])\]\s+)?(.+)$/;
 const reDate = /^\d{4}-\d{2}-\d{2}$/;
 
-export function toMarkdown({ categories, tasks }) {
+export function toMarkdown({ categories, tasks, habits }) {
   const out = ['# 2do', '', `Exported on ${new Date().toLocaleString()}`, ''];
 
   for (const c of categories) {
     out.push(`## ${c.name}`, '');
     writeNotes(out, c.notes);
     children(tasks, null).filter(t => t.categoryId === c.id).forEach(t => write(out, tasks, t, 0, true));
+    out.push('');
+  }
+
+  if (habits.length) {
+    out.push('# Routines', '');
+    for (const h of habits) {
+      let line = `- ${h.name.replace(/\n/g, ' ')} \`every:${h.every}\` \`created:${h.createdAt}\``;
+      if (h.log.length) line += ` \`log:${h.log.join(',')}\``;
+      out.push(line);
+    }
     out.push('');
   }
 
@@ -84,6 +102,8 @@ function write(out, tasks, t, depth, full) {
 export function fromMarkdown(text) {
   const categories = [];
   const tasks = [];
+  const habits = [];
+  let inHabits = false;
   let cat = null;
   let last = null;
 
@@ -105,7 +125,15 @@ export function fromMarkdown(text) {
     const trimmed = line.trim();
     const indent = line.length - line.trimStart().length;
 
+    if (/^#\s+(routines|habits)$/i.test(trimmed)) {
+      inHabits = true;
+      cat = last = null;
+      stack = [];
+      continue;
+    }
+
     if (line.startsWith('## ')) {
+      inHabits = false;
       cat = category(line.slice(3).trim() || 'Imported');
       last = null;
       stack = [];
@@ -142,6 +170,17 @@ export function fromMarkdown(text) {
     title = title.trim();
     if (!title) continue;
 
+    if (inHabits) {
+      habits.push({
+        id: uid(),
+        name: title,
+        every: EVERY.includes(meta.every) ? meta.every : 'day',
+        log: [...new Set((meta.log || '').split(',').filter(d => reDate.test(d)))].sort(),
+        createdAt: validISO(meta.created) || new Date().toISOString(),
+      });
+      continue;
+    }
+
     // The parent is the nearest task above with less indentation.
     while (stack.length && stack.at(-1).indent >= indent) stack.pop();
     const parent = stack.at(-1)?.task ?? null;
@@ -167,7 +206,7 @@ export function fromMarkdown(text) {
   }
 
   categories.forEach(c => c.notes = c.notes.trim());
-  return { categories, tasks };
+  return { categories, tasks, habits };
 }
 
 function validISO(s) {

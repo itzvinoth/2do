@@ -11,6 +11,7 @@ It runs as a Linux desktop app or as an installable PWA.
 - Drag and drop to put tasks and subtasks in your own order
 - Open a task with many subtasks full screen
 - Mark tasks you've started as **In progress**
+- Routines: things you do every day, week or month, with streaks and a history you can fill in
 - Finished tasks move to the Archive, grouped by the day they were finished. You can reopen them
 - Notes with basic formatting: bold, italic, code, lists and links, for tasks and for each category
 - Copy a task or a whole category as Markdown
@@ -79,8 +80,8 @@ window's browser profile).
 
 **Moving to another computer.** Install 2do there, then use either of these:
 
-- **Markdown:** on the old computer, click the export icon (top right) to save a `.md` file. On the new one, click the
-  import icon, pick that file and choose **Replace**.
+- **Markdown:** on the old computer, use **Export to Markdown…** in the ⋮ menu (top right) to save a `.md` file. On
+  the new one, use **Import from Markdown…**, pick that file and choose **Replace**.
 - **Data file:** close 2do on both computers, then copy `~/.local/share/2do/data.json` to the same place on the new
   one. This keeps everything exactly, including the archive history.
 
@@ -161,6 +162,20 @@ Archive are left out.
 goals, links, contacts, anything. They use the same editor and formatting as task notes, and show at the top of the
 category's page; click them to edit, or click a link in them to open it.
 
+**Routines.** For things you do regularly, like going to the gym, sleeping eight hours, or checking a build file every
+week or month. Open **Routines** in the sidebar, type a name in **Add a routine**, pick **Daily**, **Weekly** or **Monthly**
+from the chip on the right, and press Enter. Routines are grouped by how often they repeat; weeks run Monday to Sunday.
+
+- Click the round button to mark a routine done today, this week or this month. Click it again to undo.
+- The squares on the right are the last 14 days, 12 weeks or 12 months, with the current one outlined on the right.
+  Filled squares are done. Click any square to fill in or clear a day you missed recording. Hover over one to see its
+  date.
+- Under each name is your streak: how many days, weeks or months in a row you've done it. The current period doesn't
+  break the streak until it's over. **Best** shows your longest streak, if it was longer.
+- The number next to **Routines** in the sidebar is how many routines aren't done yet for the current day, week or month.
+- The ⋮ menu renames a routine, changes how often it repeats (its history is kept), or deletes it, with **Undo** in the
+  snackbar.
+
 **Color theme.** Click the palette icon at the top right and pick one of 10 themes: Classic (follows your
 system's light or dark mode), Paper, Sage, Mist, Blush, Lavender and Peach (light), or Slate, Forest and Dusk (dark).
 The choice is remembered on this computer; it isn't part of your exported tasks.
@@ -208,7 +223,8 @@ The finished `[x]` top-level task goes straight to the archive; the finished sub
 | `- Title` | A plain bullet without a checkbox is imported as an open task. |
 | `  - [ ] Title` | A subtask of the task above it with less indentation. Indent each level by two spaces (or a tab); nest as deep as you like. |
 | `  > Some text` | A note for the task above it. Indent it by at least two spaces. Each `>` line is one line of the note. Notes can use `**bold**`, `*italic*`, `~~strikethrough~~`, `` `code` ``, `- ` and `1. ` lists (indent two spaces to nest) and `[links](https://example.com)`. |
-| Anything else | Ignored. This includes `#` and `###` headings, paragraphs and blank lines. |
+| `# Routines` | Starts the routines section; see [Routines](#routines-in-the-file) below. `# Habits` works too. A `## Name` heading after it ends the section. |
+| Anything else | Ignored. This includes other `#` and `###` headings, paragraphs and blank lines. |
 
 See [`examples/tasks-1.md`](examples/tasks-1.md) for a real-world file with subtasks nested three levels deep.
 
@@ -225,15 +241,34 @@ any order:
 | `done` | When the task was finished, as an ISO date-time such as `2026-11-03T10:30:00.000Z`. Only used on `[x]` tasks, and it decides which day the task appears under in the archive. | The time of the import |
 | `created` | When the task was created, as an ISO date-time | The time of the import |
 
+### Routines in the file
+
+Routines go under a `# Routines` heading, which 2do exports after all the categories. Each routine is one bullet, with how
+often it repeats and the dates you did it on (comma-separated, no spaces):
+
+```markdown
+# Routines
+
+- Go to the gym `every:day` `log:2026-11-17,2026-11-18`
+- Check the build file `every:week`
+```
+
+| Key | Values | If missing or invalid |
+|---|---|---|
+| `every` | `day`, `week` or `month` | `day` |
+| `log` | Dates as `YYYY-MM-DD`, separated by commas | Never done |
+| `created` | When the routine was created, as an ISO date-time | The time of the import |
+
 ### Merge or Replace
 
-After you pick a file, 2do shows how many tasks and categories it found and asks what to do:
+After you pick a file, 2do shows how many tasks, categories and routines it found and asks what to do:
 
 - **Merge** adds the tasks to your existing data. Categories with the same name (ignoring case) are combined, and a
   task is skipped if the same category already has a task with the same title, parent and done state. Subtasks of a
   skipped task are merged under the existing one. A combined category keeps its notes, or takes the file's if it had
-  none. Importing the same file twice doesn't create duplicates.
-- **Replace** deletes all your current categories and tasks, then loads the file.
+  none. Routines with the same name (ignoring case) are combined, keeping the dates from both. Importing the same file
+  twice doesn't create duplicates.
+- **Replace** deletes all your current categories, tasks and routines, then loads the file.
 
 If you're not sure which to choose, export first so you have a backup.
 

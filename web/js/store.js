@@ -6,7 +6,7 @@ const LS_KEY = '2do:data';
 
 export const PRIORITIES = ['high', 'medium', 'low'];
 
-let state = { categories: [], tasks: [] };
+let state = { categories: [], tasks: [], habits: [] };
 let backend = 'local';
 let saveTimer = null;
 const listeners = [];
@@ -14,7 +14,7 @@ const listeners = [];
 export const uid = () => crypto.randomUUID();
 
 export function emptyState() {
-  return { categories: [{ id: uid(), name: 'Personal' }], tasks: [] };
+  return { categories: [{ id: uid(), name: 'Personal' }], tasks: [], habits: [] };
 }
 
 export async function load() {
@@ -40,6 +40,7 @@ function normalize(d) {
   if (!d || !Array.isArray(d.categories) || !Array.isArray(d.tasks)) {
     return emptyState();
   }
+  d.habits ??= [];
   if (!d.tasks.every(t => typeof t.order === 'number')) numberTasks(d.tasks);
   return d;
 }
@@ -249,10 +250,42 @@ export function setParent(id, parentId, fields = {}) {
   return true;
 }
 
+// Habits: things to do every day, week or month (`every`). `log` holds the
+// local dates (YYYY-MM-DD) they were done on, oldest first.
+export function addHabit(name, every) {
+  const h = { id: uid(), name, every, log: [], createdAt: new Date().toISOString() };
+  state.habits.push(h);
+  commit();
+  return h;
+}
+
+export const findHabit = id => state.habits.find(h => h.id === id);
+
+export function updateHabit(id, fields) {
+  const h = findHabit(id);
+  if (h) Object.assign(h, fields);
+  commit();
+}
+
+// Returns the habit and where it was, for undo.
+export function deleteHabit(id) {
+  const index = state.habits.findIndex(h => h.id === id);
+  const [habit] = state.habits.splice(index, 1);
+  commit();
+  return { habit, index };
+}
+
+export function restoreHabit({ habit, index }) {
+  state.habits.splice(index, 0, habit);
+  commit();
+}
+
 // Merge imported data: categories are matched by name (keeping existing
 // category notes, or taking the imported ones if there are none), and tasks that already
 // exist (same category, parent, title and done state) are skipped. A skipped
-// task's subtasks are merged under the existing task.
+// task's subtasks are merged under the existing task. Habits are matched by
+// name too, and their logs combined. Returns how many tasks and habits were
+// added.
 export function merge(incoming) {
   const byName = new Map(state.categories.map(c => [c.name.toLowerCase(), c]));
   const catMap = new Map();
@@ -294,6 +327,17 @@ export function merge(incoming) {
     added++;
   }
 
+  let habits = 0;
+  for (const h of incoming.habits) {
+    const ex = state.habits.find(e => e.name.toLowerCase() === h.name.toLowerCase());
+    if (ex) {
+      ex.log = [...new Set([...ex.log, ...h.log])].sort();
+    } else {
+      state.habits.push({ ...h, id: uid() });
+      habits++;
+    }
+  }
+
   commit();
-  return added;
+  return { tasks: added, habits };
 }
