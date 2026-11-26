@@ -79,6 +79,12 @@ function route() {
   return { view: 'all' };
 }
 
+// Open tasks in a list view (a category, or all of them if catId is empty)
+// that have subtasks, at any depth: the ones the expand/collapse all button
+// acts on.
+const parentsFor = catId => rootsFor(catId).flatMap(t => [t, ...store.descendants(t.id)])
+  .filter(t => store.get().tasks.some(c => c.parentId === t.id));
+
 // The task shown full screen, if any.
 const focused = () => { const r = route(); return r.view === 'task' ? store.find(r.id) : null; };
 
@@ -232,6 +238,8 @@ function renderTasks(main, catId) {
   const cat = categories.find(c => c.id === catId);
   const list = rootsFor(catId);
   const done = finishedRoots(catId);
+  const parents = parentsFor(catId);
+  const anyOpen = parents.some(t => !t.collapsed);
 
   if (!categories.some(c => c.id === draft.categoryId)) draft.categoryId = categories[0]?.id ?? null;
   if (draft.parentId && !visibleOpen().some(t => t.id === draft.parentId)) draft.parentId = null;
@@ -240,8 +248,12 @@ function renderTasks(main, catId) {
     <div class="page">
       <div class="view-head">
         <h1>${esc(catId ? categoryName(catId) : 'All tasks')}</h1>
-        ${catId ? `
         <span class="actions">
+        ${parents.length ? `
+        <button class="ghost icon" data-act="${anyOpen ? 'collapse-all' : 'expand-all'}"
+          title="${anyOpen ? 'Collapse' : 'Expand'} all subtasks" aria-label="${anyOpen ? 'Collapse' : 'Expand'} all subtasks">
+          ${icon(anyOpen ? 'chevrons-down-up' : 'chevrons-up-down')}</button>` : ''}
+        ${catId ? `
         <button class="ghost icon" data-act="cat-notes" title="${cat.notes ? 'Edit notes' : 'Add notes'}">${icon('notes')}</button>
         <ot-dropdown>
           <button class="ghost icon" popovertarget="cat-menu" title="Category options">${icon('more')}</button>
@@ -250,8 +262,8 @@ function renderTasks(main, catId) {
             <button role="menuitem" data-act="rename-cat">${icon('pencil')} Rename</button>
             <button role="menuitem" data-act="delete-cat" class="danger">${icon('trash')} Delete</button>
           </menu>
-        </ot-dropdown>
-        </span>` : ''}
+        </ot-dropdown>` : ''}
+        </span>
       </div>
 
       ${cat?.notes ? `<div class="cat-notes rich" data-act="cat-notes" title="Click to edit">${mdToHtml(cat.notes)}</div>` : ''}
@@ -1193,6 +1205,11 @@ function bind() {
 
       case 'toggle':
         store.updateTask(id, { collapsed: !store.find(id).collapsed });
+        break;
+
+      case 'collapse-all':
+      case 'expand-all':
+        store.setCollapsed(parentsFor(route().id).map(t => t.id), el.dataset.act === 'collapse-all');
         break;
 
       case 'progress':

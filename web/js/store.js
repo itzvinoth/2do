@@ -181,6 +181,15 @@ export function updateTask(id, fields) {
   commit();
 }
 
+// Collapses or expands several tasks at once.
+export function setCollapsed(ids, collapsed) {
+  for (const id of ids) {
+    const t = find(id);
+    if (t) t.collapsed = collapsed;
+  }
+  commit();
+}
+
 // Deleting a task deletes its subtasks too. Returns them all, for undo.
 export function deleteTask(id) {
   const gone = new Set([id, ...descendants(id).map(t => t.id)]);

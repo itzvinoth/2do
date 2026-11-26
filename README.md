@@ -138,6 +138,7 @@ menu, to type subtasks right below it. Press Esc when you're done.
 | Action | How |
 |---|---|
 | Collapse or expand subtasks | Click the `2/5` progress chip next to the parent task |
+| Collapse or expand all subtasks | Click the double-chevron icon at the top right of a category (or **All tasks**). It collapses every task with subtasks in that list, at every level, or expands them all again if everything is already collapsed |
 | Make a task a subtask of the one above it | Click its title to rename it, then press **Tab** |
 | Move a subtask up a level | Click its title, then press **Shift+Tab** |
 | Open a task full screen | ⋮ menu of a task that has subtasks, **Open full screen**. The task becomes the page heading with its notes, its subtasks fill the page and the sidebar folds away. New tasks you add there are its subtasks, and you can open a subtask full screen in turn; the links above the heading lead back up. Click the collapse icon or press **Esc** to go back to where you were |
