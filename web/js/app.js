@@ -844,12 +844,35 @@ function startRename(span) {
   input.addEventListener('blur', () => finish(true));
 }
 
+// Oat's toasts, with a × button to close them before they time out.
+const toast = (...args) => closable(ot.toast(...args));
+
+function closable(t) {
+  t.insertAdjacentHTML('beforeend', `
+    <button type="button" class="ghost icon small toast-close" title="Close" aria-label="Close notification">${icon('x')}</button>`);
+  $('.toast-close', t).addEventListener('click', () => dismiss(t), { once: true });
+  return t;
+}
+
+// Removes a toast the way Oat's timeout does: it fades out, then its
+// container hides once it's empty. Marking it as exiting stops Oat's own
+// timeout from removing it again.
+function dismiss(t) {
+  if (t.hasAttribute('data-exiting')) return;
+  t.setAttribute('data-exiting', '');
+  setTimeout(() => {
+    const box = t.parentElement;
+    t.remove();
+    if (box && !box.children.length) box.hidePopover();
+  }, 400);
+}
+
 async function copyText(text, message) {
   try {
     await navigator.clipboard.writeText(text);
-    ot.toast(message, 'Copied', { variant: 'success' });
+    toast(message, 'Copied', { variant: 'success' });
   } catch (e) {
-    ot.toast(e.message, 'Copy failed', { variant: 'danger' });
+    toast(e.message, 'Copy failed', { variant: 'danger' });
   }
 }
 
@@ -859,8 +882,8 @@ function toastAction(message, label, fn) {
   el.className = 'snack';
   el.innerHTML = `<span>${esc(message)}</span><button class="ghost small">${esc(label)}</button>`;
 
-  const t = ot.toast.el(el, { duration: 5000, placement: 'bottom-left' });
-  $('button', t).addEventListener('click', () => { fn(); t.remove(); }, { once: true });
+  const t = closable(ot.toast.el(el, { duration: 5000, placement: 'bottom-left' }));
+  $('button', t).addEventListener('click', () => { fn(); dismiss(t); }, { once: true });
 }
 
 // Dialogs.
@@ -959,9 +982,9 @@ async function exportMarkdown() {
       const w = await h.createWritable();
       await w.write(md);
       await w.close();
-      ot.toast(`Saved ${h.name}`, 'Exported', { variant: 'success' });
+      toast(`Saved ${h.name}`, 'Exported', { variant: 'success' });
     } catch (e) {
-      if (e.name !== 'AbortError') ot.toast(e.message, 'Export failed', { variant: 'danger' });
+      if (e.name !== 'AbortError') toast(e.message, 'Export failed', { variant: 'danger' });
     }
     return;
   }
@@ -976,7 +999,7 @@ async function exportMarkdown() {
 async function importMarkdown(file) {
   const data = fromMarkdown(await file.text());
   if (!data.tasks.length && !data.categories.length && !data.habits.length) {
-    ot.toast('No tasks, categories or routines found in the file.', 'Nothing to import', { variant: 'warning' });
+    toast('No tasks, categories or routines found in the file.', 'Nothing to import', { variant: 'warning' });
     return;
   }
 
@@ -995,11 +1018,11 @@ async function importMarkdown(file) {
 
   if (action === 'merge') {
     const n = store.merge(data);
-    ot.toast(`${n.tasks} new task(s)${n.habits ? ` and ${n.habits} new routine(s)` : ''} added.`, 'Imported', { variant: 'success' });
+    toast(`${n.tasks} new task(s)${n.habits ? ` and ${n.habits} new routine(s)` : ''} added.`, 'Imported', { variant: 'success' });
   } else if (action === 'replace') {
     store.replace(data);
     location.hash = '#/all';
-    ot.toast(`${data.tasks.length} task(s) imported.`, 'Imported', { variant: 'success' });
+    toast(`${data.tasks.length} task(s) imported.`, 'Imported', { variant: 'success' });
   }
 }
 
