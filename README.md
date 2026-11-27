@@ -7,6 +7,7 @@ It runs as a Linux desktop app or as an installable PWA.
 
 - Categories: create as many as you need (Personal, Project X, …)
 - Priorities (high, medium, low) and due dates
+- A **Today** view of what's due today, from every category
 - A **Due** view that gathers tasks with a due date from every category: overdue, today, tomorrow and later
 - Subtasks, nested as deep as you like
 - Drag and drop to put tasks and subtasks in your own order
@@ -120,7 +121,7 @@ subtask**, and the dates and flags move to a second line under the title.
 | Change due date | Click the date (or the calendar icon) to open the task dialog with the date selected. Overdue dates turn red and today's turn amber |
 | Notes, or move to another category | Pencil icon, or **Details** in the ⋮ menu. Notes have a small formatting toolbar: bold, italic, strikethrough, code, bulleted and numbered lists, and links. Shortcuts: Ctrl+B, Ctrl+I, Ctrl+K for a link, Tab / Shift+Tab to indent a list item. Ctrl+click a link to open it. Pasted text comes in unformatted |
 | Copy | ⋮ menu, **Copy as Markdown**. Copies the task and all its subtasks as a Markdown checklist, ready to paste into notes or chat, or to import elsewhere (see [Import file format](#import-file-format-md)). Also works in the Archive (the two-squares icon there) |
-| Copy several tasks | Click the select icon (a list with ticks) at the top of a category, **All tasks**, **Due** or a full-screen task. The checkboxes now select tasks instead of finishing them; selecting a task selects its subtasks too, and you can untick any of them. Click a title to select it as well. The bar at the bottom has **Select all**, **Copy as Markdown** and **Done** (or press **Esc**). The copy keeps the selected subtasks nested under their selected parents; tasks from more than one category go under a `## Category` heading each |
+| Copy several tasks | Click the select icon (a list with ticks) at the top of a category, **All tasks**, **Today**, **Due** or a full-screen task. The checkboxes now select tasks instead of finishing them; selecting a task selects its subtasks too, and you can untick any of them. Click a title to select it as well. The bar at the bottom has **Select all**, **Copy as Markdown** and **Done** (or press **Esc**). The copy keeps the selected subtasks nested under their selected parents; tasks from more than one category go under a `## Category` heading each |
 | Delete | ⋮ menu, **Delete**, or the trash icon in the Archive. Its subtasks are deleted too. There's no confirmation; the snackbar offers **Undo** |
 | Reorder | Drag the dotted grip that appears to the left of the checkbox. A line shows where the task will land; its subtasks move with it. Tasks move among the tasks at the same level (to nest or un-nest, use Tab / Shift+Tab or **Convert to main task**). With the keyboard, Tab to the grip and press ↑ or ↓. Not available on touch screens or in narrow windows |
 
@@ -163,6 +164,10 @@ first and then by priority. Each task shows its category, and a subtask also sho
 rename, reschedule and edit tasks here as usual; a task with subtasks has a progress chip that opens it full screen.
 Tasks can't be dragged to reorder in this view. The number next to **Due** in the sidebar is how many tasks are due
 today or overdue.
+
+**Today.** Click **Today** in the sidebar to see just the open tasks and subtasks due today, from all categories.
+Overdue tasks stay in **Due**. Add a task with the row at the bottom: pick its category, and it's due today unless you
+pick another date. Otherwise it works like the **Due** view; the number next to it is how many tasks are due today.
 
 **All tasks** lists the open tasks of every category, each under its category's name, in the same order as the
 sidebar. Click a name to open that category. Tasks can be dragged to reorder them within their category.

@@ -69,11 +69,11 @@ const dueState = due => !due ? '' : due < ymd(new Date()) ? 'overdue' : due === 
 
 const fmtTime = d => d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
-// Routing: #/all, #/due, #/archive, #/routines, #/c/<category id>, and
+// Routing: #/all, #/today, #/due, #/archive, #/routines, #/c/<category id>, and
 // #/t/<task id> for a task's full-screen view.
 function route() {
   const [, view, id] = location.hash.split('/');
-  if (view === 'due' || view === 'archive' || view === 'routines') return { view };
+  if (view === 'today' || view === 'due' || view === 'archive' || view === 'routines') return { view };
   if (view === 'c' && store.get().categories.some(c => c.id === id)) return { view: 'category', id };
   if (view === 't' && store.find(id)) return { view: 'task', id };
   return { view: 'all' };
@@ -96,7 +96,9 @@ let nextScroll = null;
 // The task being typed in the add row, and the inline subtask input
 // ({parentId, title}). Kept across re-renders. A draft with a parentId is
 // added as a subtask; lastAddedId is what Tab nests the next one under.
-const draft = { title: '', priority: 'low', due: null, categoryId: null, parentId: null };
+// In the Today view, new tasks are due today unless you pick another date.
+const draftDue = () => location.hash.split('/')[1] === 'today' ? ymd(new Date()) : null;
+const draft = { title: '', priority: 'low', due: draftDue(), categoryId: null, parentId: null };
 let subDraft = null;
 let lastAddedId = null;
 
@@ -119,14 +121,14 @@ const subsDoneHidden = (id, nDone) => nDone > SUBS_DONE_SHOWN && !showSubsDone.h
 // instead of finishing them. Available in the views that list open tasks.
 let selecting = false;
 const selected = new Set();
-const canSelect = view => ['all', 'category', 'due', 'task'].includes(view);
+const canSelect = view => ['all', 'category', 'today', 'due', 'task'].includes(view);
 
 function render() {
   renderSidebar();
 
   const r = route();
   const main = $('#view');
-  if (r.view === 'due') renderDue(main);
+  if (r.view === 'today' || r.view === 'due') renderDue(main, r.view === 'today');
   else if (r.view === 'archive') renderArchive(main);
   else if (r.view === 'routines') renderHabits(main);
   else if (r.view === 'task') renderFocus(main, store.find(r.id));
@@ -162,6 +164,7 @@ function renderSidebar() {
   const catId = r.view === 'task' ? store.find(r.id).categoryId : r.id;
 
   $('#count-all').textContent = open.length || '';
+  $('#count-today').textContent = dueTasks().filter(t => t.due === ymd(new Date())).length || '';
   $('#count-due').textContent = dueTasks().filter(t => t.due <= ymd(new Date())).length || '';
   $('#count-archive').textContent = (roots.length - open.length) || '';
   $('#count-habits').textContent = store.get().habits.filter(h => !habitDone(h, currentPeriod(h.every))).length || '';
@@ -211,6 +214,8 @@ const visibleOpen = () => viewRoots().flatMap(function walk(t) {
 // of the view, top first: the task just added from the add row, or else the
 // last one in the list.
 function nestChain() {
+  // Today lists tasks out of their tree, so there's nothing to nest under.
+  if (route().view === 'today') return [];
   const open = visibleOpen();
   let t = open.find(t => t.id === lastAddedId) || open.at(-1);
   const chain = [];
@@ -434,7 +439,7 @@ function subsDoneStack(id, done, depth) {
 }
 
 // Open tasks have a drag handle and a data-parent, which marks the rows they
-// can be moved among. Flat rows (in the Due view) can't be moved, show the
+// can be moved among. Flat rows (in the Today and Due views) can't be moved, show the
 // parent of a subtask, and their progress chip opens the task full screen,
 // since their subtasks aren't listed under them.
 function taskRow(t, depth, showCat, flat = false) {
@@ -543,11 +548,12 @@ function addRow(catId) {
 }
 
 // Due: open tasks and subtasks with a due date, from every category, grouped
-// by when they're due. Earliest first, then by priority.
+// by when they're due. Earliest first, then by priority. Today is the same,
+// limited to tasks due today.
 const dueTasks = () => store.get().tasks.filter(t => t.due && !t.completedAt)
   .sort((a, b) => a.due.localeCompare(b.due) || store.PRIORITIES.indexOf(a.priority) - store.PRIORITIES.indexOf(b.priority) || byOrder(a, b));
 
-function renderDue(main) {
+function renderDue(main, todayOnly = false) {
   const today = new Date();
   const groups = [
     ['Overdue', ymd(addDays(today, -1)), 'overdue'],
@@ -555,13 +561,16 @@ function renderDue(main) {
     ['Tomorrow', ymd(addDays(today, 1))],
     ['Next 7 days', ymd(addDays(today, 7))],
     ['Later', '9999-12-31'],
-  ];
-  const list = dueTasks();
+  ].slice(todayOnly ? 1 : 0, todayOnly ? 2 : undefined);
+  const list = dueTasks().filter(t => !todayOnly || t.due === ymd(today));
   let i = 0;
+
+  const { categories } = store.get();
+  if (!categories.some(c => c.id === draft.categoryId)) draft.categoryId = categories[0]?.id ?? null;
 
   main.innerHTML = `
     <div class="page">
-      <div class="view-head"><h1>Due</h1><span class="actions">${list.length ? selectButton() : ''}</span></div>
+      <div class="view-head"><h1>${todayOnly ? 'Today' : 'Due'}</h1><span class="actions">${list.length ? selectButton() : ''}</span></div>
       ${list.length ? groups.map(([label, until, cls]) => {
         const end = list.findIndex((t, j) => j >= i && t.due > until);
         const items = list.slice(i, end === -1 ? list.length : end);
@@ -572,7 +581,10 @@ function renderDue(main) {
           <ul class="tasks">${items.map(t => taskRow(t, 0, true, true)
             + (subDraft?.parentId === t.id ? subAddRow(1) : '')).join('')}</ul>
         </section>` : '';
-      }).join('') : `<div class="empty">${icon('calendar')}<p>Tasks with a due date show up here, from every category.</p></div>`}
+      }).join('') : `<div class="empty">${icon('calendar')}<p>${todayOnly ? 'Tasks due today show up here, from every category.'
+        : 'Tasks with a due date show up here, from every category.'}</p></div>`}
+      ${!todayOnly ? '' : categories.length ? addRow(null)
+        : `<p class="hint">Create a category in the sidebar to start adding tasks.</p>`}
     </div>`;
 }
 
@@ -821,8 +833,8 @@ function startRename(span) {
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter') finish(true);
     if (e.key === 'Escape') finish(false);
-    // The Due view lists tasks out of their tree, so there's nothing to nest under.
-    if (e.key !== 'Tab' || route().view === 'due') return;
+    // The Today and Due views list tasks out of their tree, so there's nothing to nest under.
+    if (e.key !== 'Tab' || ['today', 'due'].includes(route().view)) return;
 
     e.preventDefault();
     let parentId;
@@ -1038,7 +1050,7 @@ function addFromDraft() {
 
   if (parent?.collapsed) parent.collapsed = false;
   lastAddedId = store.addTask({ title, priority: draft.priority, due: draft.due, categoryId: catId, parentId: parent?.id }).id;
-  Object.assign(draft, { title: '', priority: 'low', due: null });
+  Object.assign(draft, { title: '', priority: 'low', due: draftDue() });
   focusId = 'add-title';
   render();
 }
@@ -1104,6 +1116,7 @@ function bind() {
     // Close the sidebar overlay on mobile after navigating.
     $('[data-sidebar-layout]').removeAttribute('data-sidebar-open');
     draft.title = '';
+    draft.due = draftDue();
     draft.parentId = lastAddedId = null;
     selecting = false;
     selected.clear();
