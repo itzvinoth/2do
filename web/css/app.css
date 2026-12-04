@@ -723,6 +723,55 @@ button.chip.progress {
   pointer-events: none;
 }
 
+/* In the sidebar, a category's drag handle takes the place of its tag icon on
+   hover. Touch screens can't reorder categories, as with tasks. */
+#nav-categories {
+  position: relative;
+
+  li {
+    position: relative;
+  }
+
+  .drag {
+    position: absolute;
+    top: 50%;
+    left: var(--space-1);
+    translate: 0 -50%;
+    opacity: 0;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  li:is(:hover, :focus-within) {
+    .drag {
+      opacity: 1;
+    }
+
+    a > .i {
+      opacity: 0;
+    }
+  }
+
+  li.dragging {
+    opacity: 0.4;
+  }
+
+  .drop-line {
+    left: 0;
+    right: 0;
+  }
+
+  @media (hover: none) {
+    .drag {
+      display: none;
+    }
+
+    li:focus-within a > .i {
+      opacity: 1;
+    }
+  }
+}
+
 .reordering, .reordering * {
   cursor: grabbing !important;
   user-select: none;

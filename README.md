@@ -5,7 +5,7 @@ It runs as a Linux desktop app or as an installable PWA.
 
 ![2do showing tasks across categories, with subtasks, an in-progress task, due dates and priority flags](docs/screenshots/tasks.png)
 
-- Categories: create as many as you need (Personal, Project X, …)
+- Categories: create as many as you need (Personal, Project X, …) and put them in any order
 - Priorities (high, medium, low) and due dates
 - A **Today** view of what's due today, from every category
 - A **Due** view that gathers tasks with a due date from every category: overdue, today, tomorrow and later
@@ -124,6 +124,7 @@ subtask**, and the dates and flags move to a second line under the title.
 | Copy several tasks | Click the select icon (a list with ticks) at the top of a category, **All tasks**, **Today**, **Due** or a full-screen task. The checkboxes now select tasks instead of finishing them; selecting a task selects its subtasks too, and you can untick any of them. Click a title to select it as well. The bar at the bottom has **Select all**, **Copy as Markdown** and **Done** (or press **Esc**). The copy keeps the selected subtasks nested under their selected parents; tasks from more than one category go under a `## Category` heading each |
 | Delete | ⋮ menu, **Delete**, or the trash icon in the Archive. Its subtasks are deleted too. There's no confirmation; the snackbar offers **Undo** |
 | Reorder | Drag the dotted grip that appears to the left of the checkbox. A line shows where the task will land; its subtasks move with it. Tasks move among the tasks at the same level (to nest or un-nest, use Tab / Shift+Tab or **Convert to main task**). With the keyboard, Tab to the grip and press ↑ or ↓. Not available on touch screens or in narrow windows |
+| Reorder categories | Hover over a category in the sidebar and drag the dotted grip that replaces its tag icon. A line shows where it will land. With the keyboard, Tab to the grip and press ↑ or ↓. **All tasks** lists categories in the same order. Not available on touch screens |
 
 Tasks stay in the order you put them in, and new ones are added at the bottom. Priority and due dates don't move
 them. `` `Backticks` `` in a title are shown as inline code, and links are clickable: paste a

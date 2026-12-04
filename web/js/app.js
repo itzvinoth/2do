@@ -102,8 +102,8 @@ const draft = { title: '', priority: 'low', due: draftDue(), categoryId: null, p
 let subDraft = null;
 let lastAddedId = null;
 
-// Element to focus, task to start renaming, or task whose drag handle to
-// focus (after moving it with the keyboard), after the next render.
+// Element to focus, task to start renaming, or task or category whose drag
+// handle to focus (after moving it with the keyboard), after the next render.
 let focusId = 'add-title';
 let renameId = null;
 let dragFocusId = null;
@@ -151,7 +151,7 @@ function render() {
     if (span) startRename(span);
   }
   if (dragFocusId) {
-    $(`.task[data-id="${dragFocusId}"] .drag`)?.focus();
+    $(`[data-id="${dragFocusId}"] .drag`)?.focus();
     dragFocusId = null;
   }
 }
@@ -171,8 +171,9 @@ function renderSidebar() {
 
   $('#nav-categories').innerHTML = categories.map(c => {
     const n = open.filter(t => t.categoryId === c.id).length;
-    return `<li><a href="#/c/${c.id}" ${catId === c.id ? 'aria-current="page"' : ''}>
-      ${icon('tag')}<span class="name">${esc(c.name)}</span><span class="count">${n || ''}</span></a></li>`;
+    return `<li data-id="${c.id}"><a href="#/c/${c.id}" ${catId === c.id ? 'aria-current="page"' : ''}>
+      ${icon('tag')}<span class="name">${esc(c.name)}</span><span class="count">${n || ''}</span></a>
+      <button class="ghost icon small drag" title="Drag to reorder, or press ↑ ↓" aria-label="Reorder ${esc(c.name)}">${icon('grip')}</button></li>`;
   }).join('');
 
   document.querySelectorAll('[data-view]').forEach(a => {
@@ -1548,6 +1549,62 @@ function setupDrag() {
   });
 }
 
+// Categories are reordered the same way, by the handle that replaces their
+// tag icon on hover in the sidebar.
+function setupCategoryDrag() {
+  const nav = $('#nav-categories');
+  let drag = null;
+
+  nav.addEventListener('pointerdown', e => {
+    const handle = e.target.closest('.drag');
+    if (!handle || e.button !== 0 || nav.children.length < 2) return;
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    const line = document.createElement('div');
+    line.className = 'drop-line';
+    nav.append(line);
+    const row = handle.closest('li');
+    row.classList.add('dragging');
+    document.documentElement.classList.add('reordering');
+    drag = { row, line, before: undefined };
+  });
+
+  nav.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const others = [...nav.querySelectorAll('li')].filter(r => r !== drag.row);
+    const before = others.find(r => { const b = r.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; }) ?? null;
+    drag.before = before;
+    const edge = before ? before.getBoundingClientRect().top : others.at(-1).getBoundingClientRect().bottom;
+    drag.line.style.top = `${edge - nav.getBoundingClientRect().top}px`;
+  });
+
+  const stop = drop => {
+    if (!drag) return;
+    const { row, line, before } = drag;
+    drag = null;
+    line.remove();
+    row.classList.remove('dragging');
+    document.documentElement.classList.remove('reordering');
+    // Dropping it right where it was changes nothing.
+    if (drop && before !== undefined && before !== row.nextElementSibling) store.moveCategory(row.dataset.id, before?.dataset.id ?? null);
+  };
+  nav.addEventListener('pointerup', () => stop(true));
+  nav.addEventListener('pointercancel', () => stop(false));
+
+  nav.addEventListener('keydown', e => {
+    if (!e.target.matches('.drag') || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const row = e.target.closest('li');
+    const rows = [...nav.children];
+    const i = rows.indexOf(row);
+    if (e.key === 'ArrowUp' ? i === 0 : i === rows.length - 1) return;
+
+    dragFocusId = row.dataset.id;
+    const before = e.key === 'ArrowUp' ? rows[i - 1] : rows[i + 2] ?? null;
+    store.moveCategory(row.dataset.id, before?.dataset.id ?? null);
+  });
+}
+
 // Color themes; the palettes are in app.css. '' is Oat's own (Classic).
 const THEMES = [
   ['', 'Classic'], ['paper', 'Paper'], ['sage', 'Sage'], ['mist', 'Mist'], ['blush', 'Blush'],
@@ -1613,6 +1670,7 @@ async function init() {
   renderThemes();
   setupPageResize();
   setupDrag();
+  setupCategoryDrag();
   $('#theme-menu').addEventListener('click', e => {
     const b = e.target.closest('[data-theme]');
     if (!b) return;

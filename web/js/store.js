@@ -137,6 +137,16 @@ export function setCategoryNotes(id, notes) {
   commit();
 }
 
+// Move a category before another one (or to the end with null).
+export function moveCategory(id, beforeId) {
+  const c = state.categories.find(c => c.id === id);
+  const list = state.categories.filter(s => s !== c);
+  const i = list.findIndex(s => s.id === beforeId);
+  list.splice(i < 0 ? list.length : i, 0, c);
+  state.categories = list;
+  commit();
+}
+
 export function deleteCategory(id) {
   state.categories = state.categories.filter(c => c.id !== id);
   state.tasks = state.tasks.filter(t => t.categoryId !== id);
