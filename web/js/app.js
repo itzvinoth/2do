@@ -93,9 +93,10 @@ const focused = () => { const r = route(); return r.view === 'task' ? store.find
 let back = null;
 let nextScroll = null;
 
-// The task being typed in the add row, and the inline subtask input
-// ({parentId, title}). Kept across re-renders. A draft with a parentId is
-// added as a subtask; lastAddedId is what Tab nests the next one under.
+// The task being typed in the add row, and the inline add input
+// ({parentId, afterId, title}), which sits right after the task afterId, or
+// last among parentId's subtasks. Kept across re-renders. A draft with a
+// parentId is added as a subtask; lastAddedId is what Tab nests the next one under.
 // In the Today view, new tasks are due today unless you pick another date.
 const draftDue = () => location.hash.split('/')[1] === 'today' ? ymd(new Date()) : null;
 const draft = { title: '', priority: 'low', due: draftDue(), categoryId: null, parentId: null };
@@ -183,6 +184,10 @@ function renderSidebar() {
 
 // A task you've started and not finished yet.
 const inProgress = t => !!t.startedAt && !t.completedAt;
+
+// The Today and Due views list tasks out of their tree, so there's nothing
+// to add below or nest under.
+const flatView = () => ['today', 'due'].includes(route().view);
 
 // Tasks are in the order you put them in (store.moveTask).
 const byOrder = (a, b) => a.order - b.order;
@@ -364,8 +369,10 @@ function categoryGroup(c, list) {
     </section>`;
 }
 
-// A task row followed by its subtasks, unless collapsed.
-const taskTree = (t, depth, showCat) => taskRow(t, depth, showCat) + (t.collapsed ? '' : subtaskRows(t, depth + 1));
+// A task row followed by its subtasks, unless collapsed, and the inline add
+// input when it's open after this task.
+const taskTree = (t, depth, showCat) => taskRow(t, depth, showCat) + (t.collapsed ? '' : subtaskRows(t, depth + 1))
+  + (subDraft?.afterId === t.id && !t.completedAt ? subAddRow(depth) : '');
 
 // A task's open subtasks, the inline "Add a subtask" input when open, and its
 // finished subtasks (folded into a stack when there are many).
@@ -373,7 +380,7 @@ function subtaskRows(t, depth) {
   const kids = childrenOf(t.id);
   const done = kids.filter(c => c.completedAt);
   let html = kids.filter(c => !c.completedAt).map(c => taskTree(c, depth, false)).join('');
-  if (subDraft?.parentId === t.id) html += subAddRow(depth);
+  if (subDraft?.parentId === t.id && !subDraft.afterId) html += subAddRow(depth);
   if (done.length > SUBS_DONE_SHOWN) html += subsDoneStack(t.id, done, depth);
   if (!subsDoneHidden(t.id, done.length)) html += done.map(c => taskTree(c, depth, false)).join('');
   return html;
@@ -503,12 +510,15 @@ function taskMenu(t, nSubs) {
     </ot-dropdown>`;
 }
 
+// The inline add input. Tab nests it under the task above, Shift+Tab moves it out.
 function subAddRow(depth) {
+  const sub = subDraft.parentId && subDraft.parentId !== focused()?.id;
   return `
-    <li class="task sub sub-add" style="--depth: ${depth}">
-      ${icon('plus')}
-      <input id="sub-title" placeholder="Add a subtask" maxlength="500" value="${esc(subDraft.title)}"
-        autocomplete="off" aria-label="New subtask">
+    <li class="task ${depth ? 'sub' : ''} sub-add" style="--depth: ${depth}">
+      ${icon(sub ? 'corner' : 'plus')}
+      <input id="sub-title" placeholder="${subDraft.parentId ? 'Add a subtask' : 'Add a task'}" maxlength="500"
+        value="${esc(subDraft.title)}" autocomplete="off" aria-label="${subDraft.parentId ? 'New subtask' : 'New task'}">
+      ${flatView() ? '' : `<span class="key-hint"><kbd>Tab</kbd> nest</span>`}
     </li>`;
 }
 
@@ -831,11 +841,19 @@ function startRename(span) {
     else render();
   };
 
+  const inTree = !flatView();
+
   input.addEventListener('keydown', e => {
-    if (e.key === 'Enter') finish(true);
+    if (e.key === 'Enter') {
+      // Saving an open task's title opens an add input right below it.
+      if (inTree && !t.completedAt) {
+        subDraft = { parentId: t.parentId, afterId: id, title: '' };
+        focusId = 'sub-title';
+      }
+      finish(true);
+    }
     if (e.key === 'Escape') finish(false);
-    // The Today and Due views list tasks out of their tree, so there's nothing to nest under.
-    if (e.key !== 'Tab' || ['today', 'due'].includes(route().view)) return;
+    if (e.key !== 'Tab' || !inTree) return;
 
     e.preventDefault();
     let parentId;
@@ -1070,14 +1088,41 @@ function nestDraft(inward) {
   return true;
 }
 
+// Enter on an empty inline input closes it; otherwise the next one goes
+// right after the task just added.
 function addSubFromDraft() {
   const title = subDraft.title.trim();
-  const parent = store.find(subDraft.parentId);
-  if (!title || !parent) return;
+  const near = store.find(subDraft.parentId) || store.find(subDraft.afterId);
+  if (!title || !near) {
+    subDraft = null;
+    return render();
+  }
 
+  // Adding re-renders, so clear the input first; then move it below the new task.
   subDraft.title = '';
   focusId = 'sub-title';
-  store.addTask({ title, parentId: parent.id, categoryId: parent.categoryId });
+  subDraft.afterId = store.addTask({ title, parentId: subDraft.parentId, categoryId: near.categoryId }, subDraft.afterId).id;
+  focusId = 'sub-title';
+  render();
+}
+
+// Tab nests the inline input under the task above it (as its last subtask),
+// Shift+Tab moves it out to just after its parent.
+function nestSubDraft(inward) {
+  const { parentId, afterId } = subDraft;
+  if (flatView()) return;
+  if (inward) {
+    const above = store.find(afterId) || childrenOf(parentId).filter(c => !c.completedAt).at(-1);
+    if (!above) return;
+    Object.assign(subDraft, { parentId: above.id, afterId: null });
+    focusId = 'sub-title';
+    if (above.collapsed) return store.updateTask(above.id, { collapsed: false });
+  } else {
+    if (!parentId || parentId === focused()?.id) return;
+    Object.assign(subDraft, { parentId: store.find(parentId).parentId, afterId: parentId });
+    focusId = 'sub-title';
+  }
+  render();
 }
 
 function bind() {
@@ -1182,6 +1227,9 @@ function bind() {
       if (e.key === 'Enter') {
         e.preventDefault();
         addSubFromDraft();
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        nestSubDraft(!e.shiftKey);
       } else if (e.key === 'Escape') {
         subDraft = null;
         render();
@@ -1382,7 +1430,7 @@ function bind() {
         break;
 
       case 'add-sub':
-        subDraft = { parentId: id, title: '' };
+        subDraft = { parentId: id, afterId: null, title: '' };
         focusId = 'sub-title';
         if (store.find(id).collapsed) store.updateTask(id, { collapsed: false });
         else render();

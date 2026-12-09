@@ -154,8 +154,9 @@ export function deleteCategory(id) {
 }
 
 // Tasks. A task with a parentId is a subtask; subtasks always share their
-// root task's category.
-export function addTask(t) {
+// root task's category. A new task goes last among its siblings, or right
+// after the sibling afterId.
+export function addTask(t, afterId = null) {
   const task = {
     id: uid(),
     parentId: t.parentId || null,
@@ -169,6 +170,12 @@ export function addTask(t) {
     completedAt: null,
   };
   state.tasks.push(task);
+  if (afterId) {
+    const list = state.tasks.filter(s => s.parentId === task.parentId && s !== task).sort((a, b) => a.order - b.order);
+    const i = list.findIndex(s => s.id === afterId);
+    list.splice(i < 0 ? list.length : i + 1, 0, task);
+    list.forEach((s, n) => s.order = n);
+  }
   commit();
   return task;
 }

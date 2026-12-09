@@ -572,6 +572,20 @@ ot-dropdown menu[popover] {
       border: 0;
       box-shadow: none;
     }
+
+    .key-hint {
+      font-size: var(--text-8);
+      color: var(--faint-foreground);
+      white-space: nowrap;
+
+      kbd {
+        font-size: inherit;
+      }
+    }
+
+    input:not(:placeholder-shown) + .key-hint {
+      display: none;
+    }
   }
 
   &.completing {
